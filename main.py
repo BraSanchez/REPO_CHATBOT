@@ -41,14 +41,28 @@ class Conversacion(SQLModel, table=True):
     nombre_conversacion: str
     usuario_id: int | None = Field(default=None, foreign_key="usuario.id", index=True)
 
-sqlite_file_name = "chatbot.db"
-sqlite_url = f"sqlite:///{sqlite_file_name}"
+# Si existe la variable DATABASE_URL (Render), usa PostgreSQL.
+# Si no existe (en tu computador), sigue usando SQLite como antes.
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
-connect_args = {"check_same_thread": False}
-engine = create_engine(sqlite_url, connect_args=connect_args)
+if DATABASE_URL:
+    if DATABASE_URL.startswith("postgres://"):
+        DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg://", 1)
+    elif DATABASE_URL.startswith("postgresql://"):
+        DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+else:
+    sqlite_file_name = "chatbot.db"
+    sqlite_url = f"sqlite:///{sqlite_file_name}"
+    connect_args = {"check_same_thread": False}
+    engine = create_engine(sqlite_url, connect_args=connect_args)
 
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)
+    # La migracion manual de abajo usa PRAGMA, que solo existe en SQLite.
+    # En PostgreSQL las tablas se crean nuevas y completas, asi que no hace falta.
+    if engine.dialect.name != "sqlite":
+        return
     # create_all no agrega columnas a tablas existentes: migracion manual
     with engine.begin() as conn:
         for tabla in ("conversacion", "mensaje"):
